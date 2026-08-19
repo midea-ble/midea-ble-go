@@ -1,0 +1,22 @@
+[Unit]
+Description=Midea BLE to MQTT bridge for Home Assistant
+After=bluetooth.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/midea-ble-mqtt --config /etc/midea-ble-mqtt.yaml
+Restart=on-failure
+RestartSec=5
+User=midea
+# 可选加固
+CapabilityBoundingSet=
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/midea-ble-mqtt /home/midea/.midea-ble-go
+# 蓝牙需要 raw socket / D-Bus 访问；不限制过严
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_BLUETOOTH
+
+[Install]
+WantedBy=multi-user.target
