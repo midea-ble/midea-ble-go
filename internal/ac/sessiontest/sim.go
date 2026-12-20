@@ -185,7 +185,7 @@ func (d *deviceSim) applyControl(a []byte) {
 		copy(d.timer[:], a[14:17])
 		d.clock = a[11] & 16
 	}
-	d.sleep = a[20] & 1
+	d.sleep = a[18] & 3
 }
 
 func (d *deviceSim) buildStatus() []byte {
@@ -204,7 +204,7 @@ func (d *deviceSim) buildStatus() []byte {
 	S[3] = byte(d.wind)
 	S[1] |= d.clock
 	copy(S[4:7], d.timer[:])
-	S[10] = d.sleep
+	S[8] = d.sleep
 	S[11] = byte(26*2 + 50) // 室内 26
 	S[12] = byte(30*2 + 50) // 室外 30
 	S[13] = byte((d.tempInt - 12) & 0x1f)

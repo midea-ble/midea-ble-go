@@ -247,7 +247,7 @@ func BuildControlFrame(s *ACState) ([]byte, error) {
 	a[18] = byte(3&s.CosySleepMode | s.AlmSleep<<2 | s.PowerSave<<3 |
 		s.FarceWind<<4 | s.Strong<<5 | s.EnergySave<<6 | s.BodySense<<7)
 
-	changeSleep := b2i(s.ChgComfortSleep != 0 || s.CosySleepMode > 0)
+	changeSleep := b2i(s.ChgComfortSleep != 0)
 	a[19] = byte(s.WisdomEye<<0 | s.ChgOfAir<<1 | s.DiyFunc<<2 | s.ElecHeat<<3 |
 		s.ElecHeatForced<<4 | s.CleanUpFunc<<5 | changeSleep<<6 | s.EcoFunc<<7)
 
@@ -321,6 +321,7 @@ func BuildQueryFrame(order int, sound int) []byte {
 type Status struct {
 	Timer      Timer
 	Sleep      bool
+	SleepMode  int
 	RunStatus  int
 	FaultFlag  int
 	Mode       int
@@ -372,7 +373,9 @@ func ParseStatusFrame(frame []byte) (*Status, error) {
 	d.Timer.Clock = S[1]&0x10 != 0
 	d.Timer.On = decodeTimer(d.Timer.Clock, S[4], S[6]>>4)
 	d.Timer.Off = decodeTimer(d.Timer.Clock, S[5], S[6]&15)
-	d.Sleep = S[10]&1 != 0
+	// 自定义曲线启用时，实机在 S[8] 回报模式，S[10] bit0 仍可能为零。
+	d.SleepMode = int(S[8] & 3)
+	d.Sleep = d.SleepMode != 0 || S[10]&1 != 0
 	d.WindName = nameOr(WindNames, d.WindSpeed)
 
 	switch {
@@ -429,6 +432,7 @@ func (s *ACState) ApplyStatus(st *Status) {
 	s.EcoFunc = st.EcoFunc
 	s.Strong = st.Strong
 	s.SleepFuncState = b2i(st.Sleep)
+	s.CosySleepMode = st.SleepMode
 	if len(st.Raw) > 17 && st.Raw[17]&0xf0 == 0x30 {
 		swing := st.Raw[17]
 		s.RightLeftRightWind = int(swing & 1)

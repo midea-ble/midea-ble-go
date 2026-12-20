@@ -64,3 +64,35 @@ func TestParseStatus(t *testing.T) {
 		t.Fatalf("temps: in=%v out=%v", st.TempIn, st.TempOut)
 	}
 }
+
+// 来自同一台空调启用和关闭曲线后的主动查询，两个回包的 [20] 都是 0。
+func TestSleepCurveDeviceReplies(t *testing.T) {
+	for _, tc := range []struct {
+		frame string
+		mode  int
+	}{
+		{"aa2aac00000000000803c00198667f95093c014800623c0c006800000000000000000000000072ff042611", 1},
+		{"aa2aac00000000000803c00198667f95093c000800623c0c007800000000000000000000000072ff07e87d", 0},
+	} {
+		raw, err := hex.DecodeString(tc.frame)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := ParseStatusFrame(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.SleepMode != tc.mode || st.Sleep != (tc.mode != 0) || st.Timer.Off != 321 {
+			t.Fatalf("status: %+v", st)
+		}
+		a := NewACState()
+		a.ApplyStatus(st)
+		f, err := BuildControlFrame(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if int(f[18]&3) != tc.mode || f[19]&64 != 0 || f[13]&128 != 0 {
+			t.Fatalf("ordinary control changed schedule: %x", f)
+		}
+	}
+}
