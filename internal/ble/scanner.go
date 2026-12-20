@@ -83,51 +83,62 @@ func mfData06A8(r bluetooth.ScanResult) []byte {
 	return nil
 }
 
+// scanAggregator 聚合扫描期按地址最长 payload / RSSI / SN。被各平台的扫描实现共用。
+type scanAggregator struct {
+	mu       sync.Mutex
+	payloads map[string][]byte
+	rssi     map[string]int16
+	sn       map[string]string
+}
+
+func newScanAggregator() *scanAggregator {
+	return &scanAggregator{
+		payloads: map[string][]byte{},
+		rssi:     map[string]int16{},
+		sn:       map[string]string{},
+	}
+}
+
+// handleResult 处理一条扫描结果：非美的设备丢弃；同地址取最长 payload。
+func (a *scanAggregator) handleResult(r bluetooth.ScanResult) {
+	p := mfData06A8(r)
+	if p == nil {
+		return
+	}
+	addr := r.Address.String()
+	a.mu.Lock()
+	if len(p) > len(a.payloads[addr]) {
+		a.payloads[addr] = append([]byte(nil), p...)
+		a.rssi[addr] = r.RSSI
+		if len(p) >= 15 {
+			a.sn[addr] = string(p[1:15])
+		}
+		cacheScan(addr, r.Address, p) // 缓存地址+广播，供后续 Dial 免再扫
+	}
+	a.mu.Unlock()
+}
+
+// devices 返回聚合后的设备列表。
+func (a *scanAggregator) devices() []Device {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := make([]Device, 0, len(a.payloads))
+	for addr, p := range a.payloads {
+		out = append(out, Device{
+			UUID:         addr,
+			SN:           a.sn[addr],
+			RSSI:         a.rssi[addr],
+			AdvertisData: buildAdvertisData(p),
+		})
+	}
+	return out
+}
+
 // Scan 扫描周围美的(0x06A8)空调，按地址聚合最长广播包（含 MAC 的完整包）。
 // 同时把地址+广播写入进程内缓存，供后续 Dial 免再扫。
 func Scan(ctx context.Context, timeout time.Duration) ([]Device, error) {
 	if err := enableAdapter(); err != nil {
 		return nil, err
 	}
-	payloads := map[string][]byte{}
-	rssi := map[string]int16{}
-	sn := map[string]string{}
-
-	go func() {
-		select {
-		case <-time.After(timeout):
-		case <-ctx.Done():
-		}
-		_ = adapter.StopScan()
-	}()
-
-	err := adapter.Scan(func(_ *bluetooth.Adapter, r bluetooth.ScanResult) {
-		p := mfData06A8(r)
-		if p == nil {
-			return
-		}
-		addr := r.Address.String()
-		if len(p) > len(payloads[addr]) {
-			payloads[addr] = append([]byte(nil), p...)
-			rssi[addr] = r.RSSI
-			if len(p) >= 15 {
-				sn[addr] = string(p[1:15])
-			}
-			cacheScan(addr, r.Address, p) // 缓存地址+广播，供后续 Dial 免再扫
-		}
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	out := make([]Device, 0, len(payloads))
-	for addr, p := range payloads {
-		out = append(out, Device{
-			UUID:         addr,
-			SN:           sn[addr],
-			RSSI:         rssi[addr],
-			AdvertisData: buildAdvertisData(p),
-		})
-	}
-	return out, nil
+	return scanPlatform(ctx, timeout)
 }

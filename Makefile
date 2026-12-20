@@ -1,4 +1,4 @@
-.PHONY: help build build-linux aar run install uninstall where fmt vet test tidy clean
+.PHONY: help build build-linux aar run install uninstall where fmt vet test tidy clean build-mqtt run-mqtt install-mqtt
 
 GO    ?= go
 APP   := midea-ble-go
@@ -86,8 +86,27 @@ vet: ## go vet
 test: ## 跑测试（离线，含协议一致性向量）
 	$(GO) test ./...
 
+test-integration: ## 跑集成测试（需蓝牙适配器 + 设备在范围内）
+	MIDEA_BLE_INTEGRATION=1 $(GO) test ./internal/svc/ -run Integration -v -timeout 120s
+
 tidy: ## go mod tidy
 	$(GO) mod tidy
 
 clean: ## 清理 build/
 	rm -rf build
+
+# ---- MQTT 守护进程（midea-ble-mqtt）----
+MQTT_APP := midea-ble-mqtt
+MQTT_PKG := ./cmd/$(MQTT_APP)
+MQTT_BIN := build/$(MQTT_APP)
+
+build-mqtt: ## 编译 MQTT 守护进程到 build/$(MQTT_APP)
+	@mkdir -p build
+	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o $(MQTT_BIN) $(MQTT_PKG)
+
+run-mqtt: build-mqtt ## 运行 MQTT 守护进程（ARGS= 传参数，如 make run-mqtt ARGS="pair"）
+	./$(MQTT_BIN) $(ARGS)
+
+install-mqtt: ## 安装 MQTT 守护进程到 $(GOBIN)
+	$(GO) install -ldflags "$(LDFLAGS)" $(MQTT_PKG)
+	@echo "已安装到 $(GOBIN)/$(MQTT_APP)"
