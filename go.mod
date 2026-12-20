@@ -4,6 +4,7 @@ go 1.25.0
 
 require (
 	github.com/c-bata/go-prompt v0.2.6
+	github.com/godbus/dbus/v5 v5.1.0
 	github.com/pion/dtls/v3 v3.1.4
 	golang.org/x/crypto v0.53.0
 	tinygo.org/x/bluetooth v0.15.0
@@ -11,7 +12,6 @@ require (
 
 require (
 	github.com/go-ole/go-ole v1.2.6 // indirect
-	github.com/godbus/dbus/v5 v5.1.0 // indirect
 	github.com/mattn/go-colorable v0.1.7 // indirect
 	github.com/mattn/go-isatty v0.0.12 // indirect
 	github.com/mattn/go-runewidth v0.0.9 // indirect
