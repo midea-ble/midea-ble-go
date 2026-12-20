@@ -76,3 +76,34 @@ func TestSensorReadOnly(t *testing.T) {
 	var _ ac.ISensor = dev.Sensor()
 	_ = ac.ModeCool
 }
+
+func TestScheduleControl(t *testing.T) {
+	dev := newDeviceConnected(t)
+	defer dev.Close()
+	ctx := context.Background()
+	before, err := dev.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	timer := ac.Timer{Clock: true, On: 23*60 + 55, Off: 5}
+	if got, err := dev.Timer().Set(ctx, timer); err != nil || got != timer {
+		t.Fatalf("timer %+v %v", got, err)
+	}
+	if on, err := dev.Sleep().Set(ctx, ac.SleepCurve{26.5, 27}); err != nil || !on {
+		t.Fatalf("sleep %v %v", on, err)
+	}
+	if _, err := dev.Temperature().Set(ctx, 25); err != nil {
+		t.Fatal(err)
+	}
+	st, err := dev.Snapshot(ctx)
+	if err != nil || st.Timer != timer || !st.Sleep || st.RunStatus != before.RunStatus {
+		t.Fatalf("after temp %+v %v", st, err)
+	}
+	clear := ac.Timer{On: -1, Off: -1}
+	if got, err := dev.Timer().Set(ctx, clear); err != nil || got != clear {
+		t.Fatalf("clear %+v %v", got, err)
+	}
+	if on, err := dev.Sleep().Set(ctx, nil); err != nil || on {
+		t.Fatalf("off %v %v", on, err)
+	}
+}

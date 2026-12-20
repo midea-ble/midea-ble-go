@@ -261,3 +261,39 @@ func watchAmbient(ctx context.Context, ch <-chan ac.Ambient, callback func(float
 		}
 	}
 }
+
+// Timer uses minutes from midnight for Clock, otherwise countdown minutes.
+// A disabled endpoint is -1.
+type Timer struct {
+	Clock bool
+	On    int
+	Off   int
+}
+
+func mobileTimer(t ac.Timer, err error) (*Timer, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &Timer{Clock: t.Clock, On: t.On, Off: t.Off}, nil
+}
+
+func (d *Device) GetTimer() (*Timer, error) {
+	return mobileTimer(d.inner.Timer().Get(context.Background()))
+}
+
+func (d *Device) SetTimer(clock bool, on, off int) (*Timer, error) {
+	return mobileTimer(d.inner.Timer().Set(context.Background(), ac.Timer{Clock: clock, On: on, Off: off}))
+}
+
+func (d *Device) GetSleep() (bool, error) {
+	return d.inner.Sleep().Get(context.Background())
+}
+
+// SetSleepCurve accepts hourly temperatures such as "26,26.5,27" or "off".
+func (d *Device) SetSleepCurve(value string) (bool, error) {
+	curve, err := ac.ParseSleepCurve(value)
+	if err != nil {
+		return false, err
+	}
+	return d.inner.Sleep().Set(context.Background(), curve)
+}

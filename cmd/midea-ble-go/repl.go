@@ -221,6 +221,8 @@ const connectedHelp = `命令（已连接）：
   fan  <low|mid|high|full|auto>
   swing ud|lr|both|off   扫风
   eco on|off          ECO 节能
+  timer <开> <关> | clear  分钟或 HH:MM，- 禁用
+  sleep 26,26.5,27 | off  每小时一个温度点
   strong on|off       强劲
   beep on|off         蜂鸣（本地偏好）
   watch [秒]          监听状态变更（默认 30s 后返回）
@@ -294,6 +296,14 @@ func (s *replSession) execConnected(ctx context.Context, cmd string, args []stri
 			return
 		}
 		report(s.dev.Eco().Set(ctx, on))
+	case "timer", "sleep":
+		action, err := parseSchedule(cmd, args)
+		if err == nil {
+			err = action(ctx, s.dev)
+		}
+		if err != nil {
+			fmt.Println("错误:", err)
+		}
 	case "strong":
 		on, ok := onOff(args)
 		if !ok {
@@ -354,6 +364,8 @@ var connectedSuggests = []prompt.Suggest{
 	{Text: "fan", Description: "风速 low/mid/high/full/auto"},
 	{Text: "swing", Description: "扫风 ud|lr|both|off"},
 	{Text: "eco", Description: "ECO 节能 on|off"},
+	{Text: "timer", Description: "定时开关机"},
+	{Text: "sleep", Description: "睡眠曲线"},
 	{Text: "strong", Description: "强劲 on|off"},
 	{Text: "beep", Description: "蜂鸣 on|off（本地偏好）"},
 	{Text: "watch", Description: "监听状态变更 watch [秒]"},

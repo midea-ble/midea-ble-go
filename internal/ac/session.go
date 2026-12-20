@@ -497,18 +497,33 @@ func (s *Session) Query(ctx context.Context) (*Status, error) {
 
 // Control 读-改-写：对缓存 ACState 应用 mutate 后下发整帧，返回变更后状态。
 func (s *Session) Control(ctx context.Context, mutate func(*ACState)) (*Status, error) {
+	return s.control(ctx, mutate, false)
+}
+
+// once 用于定时和睡眠曲线。先刷新设备状态，避免写回过期的电源状态。
+// 变更标志仅随本次控制发送，避免后续调温重启倒计时或覆盖曲线。
+func (s *Session) control(ctx context.Context, mutate func(*ACState), once bool) (*Status, error) {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
 	if err := s.ensureConnected(ctx); err != nil {
 		return nil, err
 	}
+	if once {
+		if _, err := s.doBiz(ctx, BuildQueryFrame(s.nextOrder(), 0)); err != nil {
+			return nil, err
+		}
+	}
 	s.mu.Lock()
 	if s.ac == nil {
 		s.ac = NewACState()
 	}
-	mutate(s.ac)
-	s.ac.Order = s.orderLocked()
-	frame, err := BuildControlFrame(s.ac)
+	next := *s.ac
+	mutate(&next)
+	next.Order = s.orderLocked()
+	frame, err := BuildControlFrame(&next)
+	if err == nil && !once {
+		*s.ac = next
+	}
 	s.mu.Unlock()
 	if err != nil {
 		return nil, err

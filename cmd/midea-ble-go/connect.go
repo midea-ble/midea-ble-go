@@ -52,6 +52,7 @@ func printStatus(st *ac.Status, err error) {
 	}
 	fmt.Printf("    电源:%s 模式:%s 温度:%v℃ 风速:%s 室内:%v℃ 室外:%v℃ ECO:%d 强劲:%d 故障:%d\n",
 		pw, st.ModeName, st.TempSet, windDisplay(st), st.TempIn, st.TempOut, st.EcoFunc, st.Strong, st.FaultFlag)
+	fmt.Printf("    %s 睡眠:%t\n", timerText(st.Timer), st.Sleep)
 }
 
 // windDisplay 在标准风速枚举时显示名称，否则显示设备上报的原始档位码。

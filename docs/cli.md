@@ -290,3 +290,22 @@ midea-ble-go> connect 0
 入库方式：
 1. `probe` 命令 — 扫描 + 批量握手探查
 2. 任何成功握手的操作（`status` / `on` / `off` / `set` / `handshake`）
+
+## 定时与睡眠曲线
+
+```bash
+midea-ble-go timer SN - 90          # 90 分钟后关机，取消定时开机
+midea-ble-go timer SN 07:30 23:15   # 按设备时钟设置开机和关机
+midea-ble-go timer SN clear         # 取消两项定时
+midea-ble-go sleep SN 26,26.5,27,27 # 4 小时曲线，每小时一个温度
+midea-ble-go sleep SN off           # 关闭睡眠
+midea-ble-go status SN              # 查看定时与睡眠开关
+```
+
+把 SN 换成已知设备的序列号。已连接的 REPL 中省略程序名和 SN。两条命令都会先查询当前状态，不主动开机。
+
+每次 timer 同时替换开机、关机两项。用 `-` 禁用对应项。两项使用相同的计时方式，可选 1～1440 分钟倒计时或 24 小时制 HH:MM。程序不校准设备时钟。睡眠曲线接受 1～10 个 17～30℃ 的温度点，步长 0.5℃。建议开机后设置曲线。
+
+Go 可用 `dev.Timer().Set(ctx, ac.Timer{On: -1, Off: 90})` 和 `dev.Sleep().Set(ctx, ac.SleepCurve{26, 26.5, 27})`。传 nil 关闭睡眠。mobile 对应 `SetTimer(false, -1, 90)`、`GetTimer()`、`SetSleepCurve("26,26.5,27")`、`GetSleep()`。时刻模式下将 Clock 设为 true，数值为从午夜起算的分钟数。
+
+目前仅通过离线测试。首次使用建议先试短倒计时并重新查询状态，确认机型支持。状态只显示睡眠开关，无法从该回包核对完整曲线。

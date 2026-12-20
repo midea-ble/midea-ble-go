@@ -69,6 +69,19 @@ type IStrong interface {
 	Watch() <-chan bool
 }
 
+type ITimer interface {
+	Get(context.Context) (Timer, error)
+	Set(context.Context, Timer) (Timer, error)
+	Watch() <-chan Timer
+}
+
+// ISleep 状态帧只反馈是否启用，不回传逐小时温度。
+type ISleep interface {
+	Get(context.Context) (bool, error)
+	Set(context.Context, SleepCurve) (bool, error)
+	Watch() <-chan bool
+}
+
 // ISensor 室内外温度（只读）。
 type ISensor interface {
 	Get(ctx context.Context) (Ambient, error)
@@ -87,6 +100,8 @@ type IDevice interface {
 	Swing() ISwing
 	Eco() IEco
 	Strong() IStrong
+	Timer() ITimer
+	Sleep() ISleep
 	Sensor() ISensor
 
 	// Snapshot 一次性全量读（主动 query）。

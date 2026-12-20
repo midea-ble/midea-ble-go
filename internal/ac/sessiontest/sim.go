@@ -98,11 +98,13 @@ type deviceSim struct {
 	seq        byte
 	mt         *mockTransport
 
-	run      int
-	modeCode int
-	tempInt  int
-	half     bool
-	wind     int
+	run          int
+	modeCode     int
+	tempInt      int
+	half         bool
+	wind         int
+	timer        [3]byte
+	clock, sleep byte
 }
 
 func newDeviceSim(adv []byte, mt *mockTransport) *deviceSim {
@@ -171,7 +173,7 @@ func (d *deviceSim) onWrite(p []byte) {
 }
 
 func (d *deviceSim) applyControl(a []byte) {
-	if len(a) < 14 || a[0] != 0xAA || a[10] != 0x40 {
+	if len(a) < 21 || a[0] != 0xAA || a[10] != 0x40 {
 		return // 查询帧不改状态
 	}
 	d.run = int(a[11] & 1)
@@ -179,6 +181,11 @@ func (d *deviceSim) applyControl(a []byte) {
 	d.tempInt = int(a[12]&0x0f) + 16
 	d.half = a[12]&0x10 != 0
 	d.wind = int(a[13] & 0x7f)
+	if a[13]&128 != 0 {
+		copy(d.timer[:], a[14:17])
+		d.clock = a[11] & 16
+	}
+	d.sleep = a[20] & 1
 }
 
 func (d *deviceSim) buildStatus() []byte {
@@ -195,6 +202,9 @@ func (d *deviceSim) buildStatus() []byte {
 		S[2] |= 0x10
 	}
 	S[3] = byte(d.wind)
+	S[1] |= d.clock
+	copy(S[4:7], d.timer[:])
+	S[10] = d.sleep
 	S[11] = byte(26*2 + 50) // 室内 26
 	S[12] = byte(30*2 + 50) // 室外 30
 	S[13] = byte((d.tempInt - 12) & 0x1f)

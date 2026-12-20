@@ -187,17 +187,6 @@ func NewACState() *ACState {
 	return s
 }
 
-func checkTempVal(t float64) int {
-	v := int(math.Round(t))
-	if v < 17 {
-		v = 17
-	}
-	if v > 30 {
-		v = 30
-	}
-	return v
-}
-
 func b2i(b bool) int {
 	if b {
 		return 1
@@ -233,40 +222,15 @@ func BuildControlFrame(s *ACState) ([]byte, error) {
 
 	a[13] = byte((s.TimingIsValid&1)<<7 | (s.WindSpeed & 127))
 
-	if s.TimingType == 1 {
-		a[14] = byte(s.TimingOnSwitch<<7 | s.TimingOnHour<<2 | s.TimingOnMinute/15)
-		a[15] = byte(s.TimingOffSwitch<<7 | s.TimingOffHour<<2 | (3 & s.TimingOffMinute))
-		a[16] = byte((s.TimingOnMinute%15)<<4 | (s.TimingOffMinute % 15))
-	} else {
-		S := s.TimingOnMinute
-		if s.TimingOnSwitch == 1 && S != 0 {
-			a[14] = 128
-			if S%15 != 0 {
-				a[14] |= byte((S / 15) & 127)
-				a[16] |= byte(((15 - S%15) & 15) << 4)
-			} else {
-				a[14] |= byte((S / 15) & 127)
-				a[16] = 255
-			}
-		} else {
-			a[14] = 127
-			a[16] = 255
-		}
-		S = s.TimingOffMinute
-		if s.TimingOffSwitch == 1 && S != 0 {
-			a[15] = 128
-			if S%15 != 0 {
-				a[15] |= byte((S / 15) & 127)
-				a[16] |= byte((15 - S%15) & 15)
-			} else {
-				a[15] |= byte((S / 15) & 127)
-				a[16] = 255
-			}
-		} else {
-			a[15] = 127
-			a[16] = 255
-		}
+	on, hi, err := encodeTimer(s.TimingType, s.TimingOnSwitch, s.TimingOnHour, s.TimingOnMinute)
+	if err != nil {
+		return nil, err
 	}
+	off, lo, err := encodeTimer(s.TimingType, s.TimingOffSwitch, s.TimingOffHour, s.TimingOffMinute)
+	if err != nil {
+		return nil, err
+	}
+	a[14], a[15], a[16] = on, off, hi<<4|lo
 
 	if s.CosyWind == 0 {
 		a[17] = 48
@@ -283,37 +247,28 @@ func BuildControlFrame(s *ACState) ([]byte, error) {
 	a[18] = byte(3&s.CosySleepMode | s.AlmSleep<<2 | s.PowerSave<<3 |
 		s.FarceWind<<4 | s.Strong<<5 | s.EnergySave<<6 | s.BodySense<<7)
 
-	if s.CosySleepMode > 0 {
-		s.ChgComfortSleep = 1
-	} else {
-		s.ChgComfortSleep = 0
-	}
+	changeSleep := b2i(s.ChgComfortSleep != 0 || s.CosySleepMode > 0)
 	a[19] = byte(s.WisdomEye<<0 | s.ChgOfAir<<1 | s.DiyFunc<<2 | s.ElecHeat<<3 |
-		s.ElecHeatForced<<4 | s.CleanUpFunc<<5 | s.ChgComfortSleep<<6 | s.EcoFunc<<7)
+		s.ElecHeatForced<<4 | s.CleanUpFunc<<5 | changeSleep<<6 | s.EcoFunc<<7)
 
 	a[20] = byte(s.SleepFuncState<<0 | s.TubroFuncState<<1 | s.TempModeSwitch<<2 |
 		s.AgainstCool<<3 | s.NightLight<<4 | s.Pmv<<5 | s.DustFlow<<6 | s.CleanFanRunTime<<7)
 
-	a[21] = byte((checkTempVal(s.SleepTemps[0]) - 17) | (checkTempVal(s.SleepTemps[1])-17)<<4)
-	a[22] = byte((checkTempVal(s.SleepTemps[2]) - 17) | (checkTempVal(s.SleepTemps[3])-17)<<4)
-	a[23] = byte((checkTempVal(s.SleepTemps[4]) - 17) | (checkTempVal(s.SleepTemps[5])-17)<<4)
-	a[24] = byte((checkTempVal(s.SleepTemps[6]) - 17) | (checkTempVal(s.SleepTemps[7])-17)<<4)
-	a[25] = byte((checkTempVal(s.SleepTemps[8]) - 17) | (checkTempVal(s.SleepTemps[9])-17)<<4)
-
-	half := func(t float64) bool { return int(math.Round(10*t))%10 == 5 }
-	a[26] = 0
-	bits26 := []int{1, 2, 4, 8, 16, 32, 64, 128}
-	for i := 0; i < 8; i++ {
-		if half(s.SleepTemps[i]) {
-			a[26] |= byte(bits26[i])
+	if s.ComfortSleepTime < 0 || s.ComfortSleepTime > 10 {
+		return nil, fmt.Errorf("无效睡眠时长 %d", s.ComfortSleepTime)
+	}
+	if err := SleepCurve(s.SleepTemps[:]).Validate(); err != nil {
+		return nil, err
+	}
+	for i, temp := range s.SleepTemps {
+		a[21+i/2] |= byte(int(temp)-17) << (4 * (i % 2))
+		if temp != math.Trunc(temp) {
+			if i < 8 {
+				a[26] |= 1 << i
+			} else {
+				a[27] |= 1 << (i - 4)
+			}
 		}
-	}
-	a[27] = 0
-	if half(s.SleepTemps[8]) {
-		a[27] |= 16
-	}
-	if half(s.SleepTemps[9]) {
-		a[27] |= 32
 	}
 	a[27] |= byte(15 & s.ComfortSleepTime)
 	a[27] |= byte((8 & s.Pmv) << 4)
@@ -364,6 +319,8 @@ func BuildQueryFrame(order int, sound int) []byte {
 
 // Status 解析后的设备状态。
 type Status struct {
+	Timer      Timer
+	Sleep      bool
 	RunStatus  int
 	FaultFlag  int
 	Mode       int
@@ -388,10 +345,13 @@ type Status struct {
 // ParseStatusFrame 解析 0xC0 状态回包。
 func ParseStatusFrame(frame []byte) (*Status, error) {
 	t := frame
-	if len(t) == 0 || t[0] != 0xAA {
+	if len(t) < 2 || t[0] != 0xAA {
 		return nil, fmt.Errorf("not an appliance frame: %x", t)
 	}
 	n := int(t[1]) + 1
+	if n < 28 || n > len(t) {
+		return nil, fmt.Errorf("状态帧长度异常: %d/%d", n, len(t))
+	}
 	if makeSum(t[1:], n-1) != 0 {
 		return nil, fmt.Errorf("checksum fail: %x", t)
 	}
@@ -408,7 +368,11 @@ func ParseStatusFrame(frame []byte) (*Status, error) {
 	if 16&S[2] != 0 {
 		d.TempSet += 0.5
 	}
-	d.WindSpeed = int(S[3])
+	d.WindSpeed = int(S[3] & 127)
+	d.Timer.Clock = S[1]&0x10 != 0
+	d.Timer.On = decodeTimer(d.Timer.Clock, S[4], S[6]>>4)
+	d.Timer.Off = decodeTimer(d.Timer.Clock, S[5], S[6]&15)
+	d.Sleep = S[10]&1 != 0
 	d.WindName = nameOr(WindNames, d.WindSpeed)
 
 	switch {
@@ -464,6 +428,14 @@ func (s *ACState) ApplyStatus(st *Status) {
 	s.WindSpeed = st.WindSpeed
 	s.EcoFunc = st.EcoFunc
 	s.Strong = st.Strong
+	s.SleepFuncState = b2i(st.Sleep)
+	if len(st.Raw) > 17 && st.Raw[17]&0xf0 == 0x30 {
+		swing := st.Raw[17]
+		s.RightLeftRightWind = int(swing & 1)
+		s.LeftLeftRightWind = int(swing >> 1 & 1)
+		s.RightUpDownWind = int(swing >> 2 & 1)
+		s.LeftUpDownWind = int(swing >> 3 & 1)
+	}
 	s.ElecHeat = st.ElecHeat
 	s.TempModeSwitch = 0
 	if st.TempSet2 > 0 {

@@ -31,6 +31,8 @@ var commandList = []*command{
 	{"status", "查询并打印实时状态 status <dev> [--adv HEX]", runStatus},
 	{"on", "开机 on <dev> [--adv HEX]", runOn},
 	{"off", "关机 off <dev> [--adv HEX]", runOff},
+	{"timer", "定时 timer <dev> <开> <关>（分钟或 HH:MM，- 禁用）或 timer <dev> clear", runSchedule("timer")},
+	{"sleep", "睡眠曲线 sleep <dev> 26,26.5,27|off", runSchedule("sleep")},
 	{"set", "设置 set <dev> [--mode] [--temp] [--fan] [--swing-ud] [--swing-lr] [--eco] [--strong] [--no-beep]", runSet},
 	{"handshake", "仅验证握手 handshake <dev> [--adv HEX]", runHandshake},
 	{"known", "列出已保存的已知设备", runKnown},

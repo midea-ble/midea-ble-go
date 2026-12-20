@@ -14,6 +14,8 @@ type bleDevice struct {
 	swing  *swingModule
 	eco    *ecoModule
 	strong *strongModule
+	timer  *timerModule
+	sleep  *sleepModule
 	sensor *sensorModule
 }
 
@@ -30,6 +32,8 @@ func NewDevice(s *Session) IDevice {
 		swing:  newSwingModule(s),
 		eco:    newEcoModule(s),
 		strong: newStrongModule(s),
+		timer:  &timerModule{s, newWatch(s, func(st *Status) Timer { return st.Timer })},
+		sleep:  &sleepModule{s, newWatch(s, func(st *Status) bool { return st.Sleep })},
 		sensor: newSensorModule(s),
 	}
 }
@@ -44,6 +48,8 @@ func (d *bleDevice) Fan() IFan                 { return d.fan }
 func (d *bleDevice) Swing() ISwing             { return d.swing }
 func (d *bleDevice) Eco() IEco                 { return d.eco }
 func (d *bleDevice) Strong() IStrong           { return d.strong }
+func (d *bleDevice) Timer() ITimer             { return d.timer }
+func (d *bleDevice) Sleep() ISleep             { return d.sleep }
 func (d *bleDevice) Sensor() ISensor           { return d.sensor }
 
 func (d *bleDevice) Snapshot(ctx context.Context) (*Status, error) { return d.s.Query(ctx) }
